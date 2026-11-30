@@ -4,25 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lands of Lords — цены рынка</title>
+<meta name="description" content="Lands of Lords: market prices of goods, updated every 12 hours.">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
-<header>
-  <h1>Цены рынка Lands of Lords</h1>
-  <div class="sub" id="meta">загрузка…</div>
-  <div class="tools">
-    <input id="q" type="search" placeholder="Поиск товара">
-    <select id="cat"><option value="">все категории</option></select>
-    <select id="mkt"></select>
-    <button id="theme" title="Тема">◐</button>
+<header class="hero">
+  <div class="hero-in">
+    <button id="menu" class="icon-btn only-mobile" aria-label="menu">☰</button>
+    <div class="hero-text">
+      <h1 id="h-title">Lands of Lords — цены рынка</h1>
+      <p id="h-desc" class="desc"></p>
+      <p id="h-meta" class="meta"></p>
+    </div>
+    <div class="hero-tools">
+      <select id="cont" aria-label="continent"></select>
+      <div class="seg" id="lang"><button data-l="ru">RU</button><button data-l="en">EN</button></div>
+      <button id="theme" class="icon-btn" aria-label="theme">◐</button>
+    </div>
   </div>
 </header>
-<main>
-  <section id="detail" hidden></section>
-  <table id="list"><thead><tr><th data-s="name">Товар</th><th data-s="price">Цена</th><th data-s="d1">За сутки</th><th data-s="d7">За неделю</th>
-    <th data-s="min7">Мин 7 дн.</th><th data-s="max7">Макс 7 дн.</th><th data-s="spread">Разброс по рынкам</th></tr></thead><tbody></tbody></table>
-</main>
-<footer>Цена — рыночная цена за единицу из списка рынка игры, замер раз в 12 часов. Рынки обозначены нейтрально (A, B, …): цены в разных местах материка различаются. Неофициальная страница.</footer>
+<div class="layout">
+  <aside id="side"><nav id="cats"></nav></aside>
+  <div id="shade" class="only-mobile"></div>
+  <main>
+    <div class="toolbar">
+      <input id="q" type="search">
+      <select id="sort"></select>
+      <select id="mkt"></select>
+      <label class="chk"><input type="checkbox" id="cmp"> <span id="cmp-l"></span></label>
+      <div class="seg" id="viewsel"><button data-v="table">☰</button><button data-v="cards">▦</button></div>
+    </div>
+    <section id="detail" hidden></section>
+    <div id="list"></div>
+  </main>
+</div>
+<footer id="foot"></footer>
 <script src="site.js"></script>
 </body>
 </html>
