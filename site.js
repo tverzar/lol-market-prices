@@ -9,13 +9,13 @@ const T = {
     meta: (n, m, d) => `товаров: ${n} · рынков: ${m} · обновлено ${d}`, all: "Все товары", search: "Поиск товара", mktAvg: "среднее по рынкам", compare: "сравнить рынки",
     sort: { name: "по названию", price: "по цене", d1: "по изменению за сутки", demand: "по спросу" }, cols: ["Товар", "Цена", "Сутки", "Неделя", "Мин 7 дн.", "Макс 7 дн.", "Спрос", "7 дней"],
     cmpCols: ["Товар", "Дешевле всего", "Дороже всего", "Разница"], price: "цена", min: "мин 7 дн.", max: "макс 7 дн.", avg: "среднее 7 дн.", demand: "спрос", supply: "предложение",
-    quality: "качество", one: (d) => `1 замер (${d})`, linesLater: "Линии появятся после следующих сборов (раз в 12 ч).", samples: "замеров", cats: "категории", noTr: "нет английского названия",
+    quality: "качество", one: (d) => `1 замер (${d})`, linesLater: "Линии появятся после следующих сборов (раз в 12 ч). Наведите или нажмите на точку — рынок, время и цена.", oneSoFar: "пока 1 замер", samples: "замеров", cats: "категории", noTr: "нет английского названия",
     foot: "Неофициальная страница. Цена — рыночная цена за единицу из списка рынка игры. Сделок не совершается, личных данных нет." },
   en: { title: "Lands of Lords — Market Prices", desc: (c) => `${c} continent market: prices of goods on Lands of Lords markets. Updated every 12 hours; markets are labelled A, B, … — prices differ across the continent.`,
     meta: (n, m, d) => `goods: ${n} · markets: ${m} · updated ${d}`, all: "All goods", search: "Search goods", mktAvg: "average of markets", compare: "compare markets",
     sort: { name: "by name", price: "by price", d1: "by 24h change", demand: "by demand" }, cols: ["Goods", "Price", "24h", "Week", "Min 7d", "Max 7d", "Demand", "7 days"],
     cmpCols: ["Goods", "Cheapest", "Most expensive", "Spread"], price: "price", min: "min 7d", max: "max 7d", avg: "average 7d", demand: "demand", supply: "supply",
-    quality: "quality", one: (d) => `1 sample (${d})`, linesLater: "Lines will appear after the next collections (every 12 h).", samples: "samples", cats: "categories", noTr: "no English name",
+    quality: "quality", one: (d) => `1 sample (${d})`, linesLater: "Lines will appear after the next collections (every 12 h). Hover or tap a point for market, time and price.", oneSoFar: "1 sample so far", samples: "samples", cats: "categories", noTr: "no English name",
     foot: "Unofficial page. Price is the market price per unit from the game's market list. No trades are made, no personal data." },
 };
 let D, I, L, lang, S = { cat: "", view: store.get("view", "table"), sort: "name", detail: null, show: null };
@@ -63,25 +63,50 @@ function spark(pts, w = 90, h = 26) {
   return `<svg class="spark" width="${w}" height="${h}"><polyline fill="none" stroke="${c}" stroke-width="2" points="${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")}"/></svg>`;
 }
 function bigChart(g, chosen) {
-  const W = 1000, H = 300, P = 48, ms = Object.keys(mk(g)).sort().filter((m) => chosen.includes(m));
+  const W = 1000, H = 320, PL = 56, PR = 20, PT = 20, PB = 44, ms = Object.keys(mk(g)).sort().filter((m) => chosen.includes(m));
   const all = ms.flatMap((m) => g.markets[m].points);
   if (!all.length) return "";
   const ts = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-  let t0 = Math.min(...ts), t1 = Math.max(...ts); if (t1 - t0 < 3600) { t0 -= 6 * 3600; t1 += 6 * 3600; }
-  const lo = Math.min(...ys), hi = Math.max(...ys), pad = (hi - lo) * 0.08 || hi * 0.05 || 1, y0 = lo - pad, y1 = hi + pad;
-  const X = (t) => P + (t - t0) / (t1 - t0) * (W - 2 * P), Y = (v) => H - P + 12 - (v - y0) / (y1 - y0) * (H - 2 * P);
-  let grid = "";
-  for (let d = new Date(t0 * 1000).setHours(0, 0, 0, 0) / 1000 + 86400; d < t1; d += 86400)
-    grid += `<line x1="${X(d)}" x2="${X(d)}" y1="${P - 12}" y2="${H - P + 12}" stroke="currentColor" opacity=".12"/><text x="${X(d) + 3}" y="${H - 8}">${new Date(d * 1000).toLocaleDateString(lang, { day: "2-digit", month: "2-digit" })}</text>`;
-  const yl = [y0, (y0 + y1) / 2, y1].map((v) => `<text x="2" y="${Y(v) + 4}">${money(v)}</text><line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".08"/>`).join("");
+  let t0 = Math.min(...ts), t1 = Math.max(...ts);
+  if (t1 - t0 < 6 * 3600) { const mid = (t0 + t1) / 2; t0 = mid - 6 * 3600; t1 = mid + 6 * 3600; }
+  const pad = (t1 - t0) * 0.04; t0 -= pad; t1 += pad;
+  const lo = Math.min(...ys), hi = Math.max(...ys), yp = (hi - lo) * 0.15 || hi * 0.05 || 1, y0 = lo - yp, y1 = hi + yp;
+  const X = (t) => PL + (t - t0) / (t1 - t0) * (W - PL - PR), Y = (v) => PT + (y1 - v) / (y1 - y0) * (H - PT - PB);
+  // ось X: при коротком периоде — по часам, при длинном — по дням
+  const span = t1 - t0, hourly = span <= 3 * 86400;
+  const step = hourly ? [1, 2, 3, 6, 12].map((h) => h * 3600).find((s) => span / s <= 10) || 43200 : Math.max(1, Math.ceil(span / 86400 / 10)) * 86400;
+  let axis = `<line x1="${PL}" x2="${W - PR}" y1="${H - PB}" y2="${H - PB}" stroke="currentColor" opacity=".35"/>`;
+  const first = hourly ? Math.ceil(t0 / step) * step : new Date(t0 * 1000).setHours(0, 0, 0, 0) / 1000 + 86400;
+  for (let t = first; t <= t1; t += step) {
+    const d = new Date(t * 1000), lab = hourly ? (d.getHours() === 0 || t === first ? d.toLocaleDateString(lang, { day: "2-digit", month: "2-digit" }) + " " : "") +
+      d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(lang, { day: "2-digit", month: "2-digit" });
+    axis += `<line x1="${X(t)}" x2="${X(t)}" y1="${PT}" y2="${H - PB}" stroke="currentColor" opacity=".08"/>` +
+      `<line x1="${X(t)}" x2="${X(t)}" y1="${H - PB}" y2="${H - PB + 5}" stroke="currentColor" opacity=".4"/><text x="${X(t)}" y="${H - PB + 20}" text-anchor="middle">${lab}</text>`;
+  }
+  const yl = [y0 + (y1 - y0) * 0.1, (y0 + y1) / 2, y1 - (y1 - y0) * 0.1].map((v) =>
+    `<text x="${PL - 8}" y="${Y(v) + 4}" text-anchor="end">${money(v)}</text><line x1="${PL}" x2="${W - PR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".08"/>`).join("");
+  const dot = (m, c, p) => `<circle class="pt" cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="6" fill="${c}" stroke="var(--bg2)" stroke-width="2" ` +
+    `data-tip="${esc(mlab(m))} · ${esc(dt(p[0]))} · ${money(p[1])}"/>`;
   const series = ms.map((m) => { const c = COLORS[D.markets.indexOf(m) % COLORS.length], pts = g.markets[m].points;
     if (pts.length === 1) { const p = pts[0];
-      return `<line x1="${X(p[0]) - 18}" x2="${X(p[0]) + 18}" y1="${Y(p[1])}" y2="${Y(p[1])}" stroke="${c}" stroke-width="3"/><circle cx="${X(p[0])}" cy="${Y(p[1])}" r="5" fill="${c}"><title>${esc(mlab(m))}: ${money(p[1])}</title></circle>` +
-        `<text x="${X(p[0]) > W * 0.6 ? X(p[0]) - 22 : X(p[0]) + 22}" y="${Y(p[1]) - 10}" text-anchor="${X(p[0]) > W * 0.6 ? "end" : "start"}" style="fill:${c};font-size:13px">${esc(mlab(m))} · ${tr().one(dt(p[0]))}</text>`; }
-    return `<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")}"/>` +
-      pts.map((p) => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="3.5" fill="${c}"><title>${esc(mlab(m))} ${dt(p[0])}: ${money(p[1])}</title></circle>`).join(""); }).join("");
+      return `<line x1="${PL}" x2="${W - PR}" y1="${Y(p[1])}" y2="${Y(p[1])}" stroke="${c}" stroke-width="1.5" stroke-dasharray="6 6" opacity=".7"/>` +
+        `<text x="${W - PR - 4}" y="${Y(p[1]) - 8}" text-anchor="end" style="fill:${c};font-size:13px">${esc(mlab(m))}: ${money(p[1])} — ${tr().oneSoFar}</text>` + dot(m, c, p); }
+    return `<polyline fill="none" stroke="${c}" stroke-width="3" points="${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")}"/>` + pts.map((p) => dot(m, c, p)).join(""); }).join("");
+  const legend = ms.map((m) => { const c = COLORS[D.markets.indexOf(m) % COLORS.length], n = g.markets[m].points.length;
+    return `<span class="lg"><svg width="26" height="12"><line x1="1" x2="25" y1="6" y2="6" stroke="${c}" stroke-width="3" ${n < 2 ? 'stroke-dasharray="5 4"' : ""}/><circle cx="13" cy="6" r="4" fill="${c}"/></svg>` +
+      `${esc(mlab(m))} · ${tr().samples}: ${n}</span>`; }).join("");
   const anyOne = ms.some((m) => g.markets[m].points.length < 2);
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${grid}${yl}${series}</svg>${anyOne ? `<div class="muted">${tr().linesLater}</div>` : ""}`;
+  return `<div class="chartbox"><svg viewBox="0 0 ${W} ${H}" width="100%" class="chart">${axis}${yl}${series}</svg><div id="tip" class="tip" hidden></div></div>
+    <div class="legend">${legend}</div>${anyOne ? `<div class="muted">${tr().linesLater}</div>` : ""}`;
+}
+function bindChartTips(root) {
+  const box = root.querySelector(".chartbox"), tip = root.querySelector("#tip");
+  if (!box) return;
+  const show = (el) => { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    tip.style.left = Math.min(b.width - 10, Math.max(10, r.left - b.left + r.width / 2)) + "px"; tip.style.top = (r.top - b.top - 8) + "px"; };
+  box.querySelectorAll(".pt").forEach((el) => { el.onmouseenter = () => show(el); el.onclick = (e) => { e.stopPropagation(); show(el); }; el.onmouseleave = () => { tip.hidden = true; }; });
+  box.onclick = () => { tip.hidden = true; };
 }
 function showDetail(type) {
   const g = D.goods.find((x) => x.type === type), el = $("detail");
@@ -100,6 +125,7 @@ function showDetail(type) {
     <div class="mkts">${ms.map((m) => { const c = COLORS[D.markets.indexOf(m) % COLORS.length], x = g.markets[m];
       return `<label><input type="checkbox" data-m="${esc(m)}" ${S.show.includes(m) ? "checked" : ""}><span style="color:${c}">●</span> ${esc(mlab(m))}: <b>${money(x.price)}</b> ${delta(x.d1, x.price)} <span class="muted">· ${tr().samples}: ${x.points.length}</span></label>`; }).join("")}</div>
     ${bigChart(g, S.show)}`;
+  bindChartTips(el);
   $("dclose").onclick = () => { el.hidden = true; S.detail = null; history.replaceState(null, "", location.pathname); };
   el.querySelectorAll("input[data-m]").forEach((cb) => { cb.onchange = () => { S.show = [...el.querySelectorAll("input[data-m]:checked")].map((x) => x.dataset.m); showDetail(type); }; });
   history.replaceState(null, "", "#" + type);
