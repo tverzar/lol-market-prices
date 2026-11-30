@@ -18,7 +18,7 @@ const T = {
     quality: "quality", one: (d) => `1 sample (${d})`, linesLater: "Lines will appear after the next collections (every 12 h). Hover or tap a point for market, time and price.", oneSoFar: "1 sample so far", samples: "samples", cats: "categories", noTr: "no English name",
     foot: "Unofficial page. Price is the market price per unit from the game's market list. No trades are made, no personal data." },
 };
-let D, I, L, lang, S = { cat: "", view: store.get("view", "table"), sort: "name", detail: null, show: null };
+let D, I, L, lang, S = { metric: store.get("metric", "price"), cat: "", view: store.get("view", "table"), sort: "name", detail: null, show: null };
 const tr = () => T[lang];
 const money = (v) => (v == null ? "—" : v < 1 ? v.toFixed(3) : v < 100 ? v.toFixed(2) : Math.round(v).toLocaleString(lang));
 const dt = (t) => new Date(t * 1000).toLocaleString(lang, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -51,8 +51,16 @@ function view(g) {
   const pick = (k) => (m ? ms[m][k] : avg(keys.map((x) => ms[x][k]).filter((v) => v != null)));
   const prices = keys.map((x) => [x, ms[x].price]).sort((a, b) => a[1] - b[1]);
   const pts = m ? ms[m].points : (ms[keys[0]] || {}).points || [];
+  const dpts = pts.filter((p) => p[2] != null).map((p) => [p[0], p[2]]);
   return { price: pick("price"), d1: pick("d1"), d7: pick("d7"), min7: pick("min7"), max7: pick("max7"), demand: pick("demand"), supply: pick("supply"), quality: pick("quality"),
-    cheap: prices[0], dear: prices[prices.length - 1], spread: prices.length > 1 ? prices[prices.length - 1][1] - prices[0][1] : null, pts };
+    dpts, cheap: prices[0], dear: prices[prices.length - 1], spread: prices.length > 1 ? prices[prices.length - 1][1] - prices[0][1] : null, pts };
+}
+// спрос за сутки: стрелка и мини-график (последний замер против замера сутки назад или самого раннего)
+function dtrend(pts) {
+  if (!pts || pts.length < 2) return "";
+  const last = pts[pts.length - 1], base = [...pts].reverse().find((p) => p[0] <= last[0] - 86400) || pts[0];
+  const d = base[1] ? (last[1] - base[1]) / base[1] * 100 : 0;
+  return `<span class="${d > 0 ? "up" : d < 0 ? "down" : "muted"}" title="24h">${d > 0 ? "▲" : d < 0 ? "▼" : "•"}${Math.abs(d).toFixed(0)}%</span>${spark(pts.filter((p) => p[0] >= last[0] - 86400), 44, 16)}`;
 }
 function spark(pts, w = 90, h = 26) {
   if (!pts || !pts.length) return "";
@@ -62,7 +70,11 @@ function spark(pts, w = 90, h = 26) {
   const c = ys[ys.length - 1] >= ys[0] ? "var(--up)" : "var(--down)";
   return `<svg class="spark" width="${w}" height="${h}"><polyline fill="none" stroke="${c}" stroke-width="2" points="${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")}"/></svg>`;
 }
+const METRIC_IDX = { price: 1, demand: 2, supply: 3 };
 function bigChart(g, chosen) {
+  const K = METRIC_IDX[S.metric] || 1;   // график цены / спроса / предложения — те же оси, точки и подсказки
+  g = { ...g, markets: Object.fromEntries(Object.entries(g.markets).map(([m, x]) =>
+    [m, { ...x, points: x.points.map((p) => [p[0], p[K]]).filter((p) => p[1] != null) }])) };
   const W = 1000, H = 320, PL = 56, PR = 20, PT = 20, PB = 44, ms = Object.keys(mk(g)).sort().filter((m) => chosen.includes(m));
   const all = ms.flatMap((m) => g.markets[m].points);
   if (!all.length) return "";
@@ -124,7 +136,9 @@ function showDetail(type) {
       .map(([k, x]) => `<div class="stat"><span class="muted">${k}</span><b>${x}</b></div>`).join("")}</div>
     <div class="mkts">${ms.map((m) => { const c = COLORS[D.markets.indexOf(m) % COLORS.length], x = g.markets[m];
       return `<label><input type="checkbox" data-m="${esc(m)}" ${S.show.includes(m) ? "checked" : ""}><span style="color:${c}">●</span> ${esc(mlab(m))}: <b>${money(x.price)}</b> ${delta(x.d1, x.price)} <span class="muted">· ${tr().samples}: ${x.points.length}</span></label>`; }).join("")}</div>
+    <div class="seg" id="metric">${["price", "demand", "supply"].map((k) => `<button data-k="${k}" class="${S.metric === k ? "on" : ""}">${tr()[k]}</button>`).join("")}</div>
     ${bigChart(g, S.show)}`;
+  el.querySelectorAll("#metric [data-k]").forEach((b) => { b.onclick = () => { S.metric = b.dataset.k; store.set("metric", S.metric); showDetail(type); }; });
   bindChartTips(el);
   $("dclose").onclick = () => { el.hidden = true; S.detail = null; history.replaceState(null, "", location.pathname); };
   el.querySelectorAll("input[data-m]").forEach((cb) => { cb.onchange = () => { S.show = [...el.querySelectorAll("input[data-m]:checked")].map((x) => x.dataset.m); showDetail(type); }; });
@@ -151,7 +165,7 @@ function renderList() {
   } else {
     $("list").innerHTML = `<table><thead><tr>${t.cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rs.map(({ g, v }) =>
       `<tr data-t="${esc(g.type)}"><td class="name">${goodIcon(g, 44)}${esc(gname(g))}</td><td><b>${money(v.price)}</b></td><td>${delta(v.d1, v.price)}</td>
-      <td>${delta(v.d7, v.price)}</td><td>${money(v.min7)}</td><td>${money(v.max7)}</td><td>${money(v.demand)}</td><td>${spark(v.pts)}</td></tr>`).join("")}</tbody></table>`;
+      <td>${delta(v.d7, v.price)}</td><td>${money(v.min7)}</td><td>${money(v.max7)}</td><td>${money(v.demand)} ${dtrend(v.dpts)}</td><td>${spark(v.pts)}</td></tr>`).join("")}</tbody></table>`;
   }
   $("list").querySelectorAll("[data-t]").forEach((el) => { el.onclick = () => { showDetail(el.dataset.t); window.scrollTo({ top: 0, behavior: "smooth" }); closeMenu(); }; });
 }
